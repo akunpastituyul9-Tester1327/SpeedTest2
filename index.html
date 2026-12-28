@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Speedometer Horizon</title>
-<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Fredoka:wght@600&display=swap" rel="stylesheet">
 <style>body{margin:0;overflow:hidden;background:transparent;font-family:'Rajdhani','Arial Narrow',sans-serif;color:#fff}
 #hud{position:fixed;right:2vw;bottom:2vh;width:300px;height:300px;display:none;text-shadow:0 2px 4px #000a}
 svg{position:absolute;inset:0;fill:none}
@@ -41,7 +41,6 @@ svg{position:absolute;inset:0;fill:none}
 #ticks line{stroke:#ffffff80;stroke-width:1.5}
 #ticks text,#tTicks text{fill:#ffffffb3;font-weight:600}
 #needle,#tNeedle{stroke:#ff2d7a;stroke-width:3;stroke-linecap:round;filter:drop-shadow(0 0 5px #ff2d7a)}
-#needle,#tNeedle,#fill{transition:transform .08s linear}
 #speed{font-size:80px;font-style:normal;letter-spacing:-1px;text-shadow:0 0 18px #22d3ee66}
 #unit,#rlabel,.cap{color:#8be9f7;letter-spacing:2px}
 #gear{color:#fff}
@@ -58,6 +57,13 @@ svg{position:absolute;inset:0;fill:none}
 #hud #gear{top:60px}#hud #speed{top:114px}#hud #unit{top:196px}
 #hud #fuel{stroke:#22d3ee;filter:drop-shadow(0 0 4px #22d3eeaa)}#hud #hp{stroke:#a78bfa;filter:drop-shadow(0 0 4px #a78bfaaa)}
 #icons #lock{opacity:1;color:#38e8a0;line-height:0;padding:2px 8px}#lock svg{position:static;width:15px;height:15px;stroke:currentColor;stroke-width:2;fill:none}#lock rect{fill:currentColor}
+#hud #rpm{display:none}
+#hud #intro{top:112px;font-size:64px;font-weight:700;letter-spacing:4px;opacity:0;text-shadow:0 0 18px #22d3ee}
+#hud.boot #intro{animation:hanz 2s ease-in-out}
+#hud #gear,#hud #speed,#hud #unit{transition:opacity .3s}
+#hud.boot #gear,#hud.boot #speed,#hud.boot #unit{opacity:0}
+@keyframes hanz{0%{opacity:0;transform:scale(.6)}25%,75%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.15)}}
+#hud #intro{font-family:'Fredoka','Nunito','Arial Rounded MT Bold',sans-serif;font-weight:600;font-size:50px;letter-spacing:5px;text-transform:uppercase;line-height:70px;top:115px;background:linear-gradient(90deg,#3b82f6,#a855f7);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 0 3px #7c8cffcc) drop-shadow(0 0 9px #8b5cf699)}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute"><defs><linearGradient id="grad" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="300" y2="0"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#a78bfa"/></linearGradient></defs></svg>
 <div id="hud">
@@ -79,6 +85,7 @@ svg{position:absolute;inset:0;fill:none}
   </svg>
   <div id="rpm">0</div><div id="rlabel">RPM x1000</div>
  </div>
+ <div id="intro">Hanz</div>
  <div id="gear">N</div>
  <div id="speed">0</div>
  <div id="unit">KM/H</div>
@@ -91,6 +98,7 @@ svg{position:absolute;inset:0;fill:none}
 const clamp = v => Math.max(0, Math.min(1, v));
 const MAX_RPM = 9000, START = -135, SWEEP = 270;
 let mps = 0, mode = 1;
+let targetS = START, targetR = START, shownS = START, shownR = START;
 
 const pt = (a, r) => [150 + r * Math.sin(a * Math.PI / 180), 150 - r * Math.cos(a * Math.PI / 180)];
 function arc(a, b, r) {
@@ -121,20 +129,30 @@ $('hpT').setAttribute('d', arc(155, 120, 146));
 
 function drawSpeed() {
   const d = START + SWEEP * clamp(mps * 2.236936 / MAX_MPH); // dial is always MPH
-  $('fill').setAttribute('d', arc(START, d, 126));
-  $('needle').style.transform = `rotate(${d}deg)`;
+  targetS = d;
   $('speed').textContent = Math.round(mps * (mode === 1 ? 2.236936 : 3.6));
   $('unit').textContent = mode === 1 ? 'MPH' : 'KM/H';
 }
-function setEngine(on) { $('hud').style.display = on ? 'block' : 'none'; }
+let engineOn = false, bootAt = -1e9, bootTimer;
+function setEngine(on) {
+  on = !!on;
+  $('hud').style.display = on ? 'block' : 'none';
+  if (on && !engineOn) { // startup animation, only when switching on
+    bootAt = performance.now();
+    $('hud').classList.add('boot');
+    clearTimeout(bootTimer);
+    bootTimer = setTimeout(() => $('hud').classList.remove('boot'), 2000);
+  }
+  if (!on) { $('hud').classList.remove('boot'); shownS = shownR = START; }
+  engineOn = on;
+}
 function setSpeed(v) { mps = v; drawSpeed(); }
 function setSpeedMode(m) { mode = m; drawSpeed(); }
 function setRPM(rpm) {
   rpm = Number(rpm) || 0;
   if (rpm > 0 && rpm <= 1) rpm *= 8000; // also accepts the raw GTA value (0-1)
   const a = START + SWEEP * clamp(rpm / MAX_RPM);
-  $('tFill').setAttribute('d', tarc(START, a));
-  $('tNeedle').style.transform = `rotate(${a}deg)`;
+  targetR = a;
   $('rpm').textContent = Math.round(Math.max(0, rpm));
   $('hud').classList.toggle('hot', rpm >= 7500);
 }
@@ -146,13 +164,28 @@ function setLeftIndicator(on) { $('left').classList.toggle('on', on); }
 function setRightIndicator(on) { $('right').classList.toggle('on', on); }
 function setSeatbelts(on) { $('belt').classList.toggle('on', on); }
 function setOdometer() {} // odometer hidden
-function setLock(v) { // true/false, or GTA lock status (2 or more = locked)
-  const locked = v === true || v >= 2;
+function setLock(v) { // true or 1 = locked, false or 0 = unlocked
+  const locked = !!v;
   $('lock').classList.toggle('on', locked);
   $('shackle').setAttribute('d', locked ? 'M5 7V4.5a3 3 0 0 1 6 0V7' : 'M5 7V4.5a3 3 0 0 1 6 0V5');
 }
 
-setSpeed(0); setRPM(0); // needles start at zero
+// smooth animation: arcs and needles ease toward the latest value every frame
+let prev = performance.now();
+function animate(now) {
+  const k = 1 - Math.exp(-Math.max(0, now - prev) / 90);
+  prev = now;
+  const age = now - bootAt, sweep = age < 1000 ? 135 : START;
+  shownS += ((age < 2000 ? sweep : targetS) - shownS) * k * (age < 2000 ? 0.45 : 1);
+  shownR += ((age < 2000 ? sweep : targetR) - shownR) * k * (age < 2000 ? 0.45 : 1);
+  $('fill').setAttribute('d', arc(START, shownS, 126));
+  $('needle').style.transform = `rotate(${shownS}deg)`;
+  $('tFill').setAttribute('d', tarc(START, shownR));
+  $('tNeedle').style.transform = `rotate(${shownR}deg)`;
+  requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+setSpeed(0); setRPM(0);
 const map = { engine: setEngine, mode: setSpeedMode, speed: setSpeed, rpm: setRPM, fuel: setFuel,
   health: setHealth, gear: setGear, headlights: setHeadlights, left: setLeftIndicator,
   right: setRightIndicator, locked: setLock, seatbelt: setSeatbelts, odometer: setOdometer };
